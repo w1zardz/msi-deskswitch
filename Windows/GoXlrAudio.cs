@@ -159,6 +159,8 @@ internal sealed class GoXlrApi : IGoXlrApi {
         } finally { operation.Detach(request); }
     }
     public GoXlrMixer[] GetMixers(GoXlrOperation operation) { return ParseMixers(Send("GetStatus",operation)); }
+    // Graceful stop of the Utility daemon; it saves its state before exiting.
+    public void StopDaemon(GoXlrOperation operation) { Send(new Dictionary<string,object> {{"Daemon","StopDaemon"}},operation); }
     public void SetHeadphones(string serial,int value,GoXlrOperation operation) {
         if(String.IsNullOrEmpty(serial) || value<0 || value>255) throw new ArgumentException("Invalid Headphones command.");
         var volume=new Dictionary<string,object> {{"SetVolume",new object[]{"Headphones",value}}};

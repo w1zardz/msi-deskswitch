@@ -124,6 +124,8 @@ internal sealed class Tray : ApplicationContext {
     string lastAudioNotification;
     string lastOverlayError;
     readonly System.Windows.Forms.Timer wheelTimer = new System.Windows.Forms.Timer {Interval=1500};
+    readonly GoXlrUtilityWatchdog utilityWatchdog = new GoXlrUtilityWatchdog(new GoXlrUtilityHost(Program.Log),Program.Log);
+    readonly System.Windows.Forms.Timer utilityTimer = new System.Windows.Forms.Timer {Interval=5000};
     public Tray() {
         dispatch.CreateControl();
         var menu = new ContextMenuStrip();
@@ -136,7 +138,7 @@ internal sealed class Tray : ApplicationContext {
         audioMenu.DropDownItems.Add(audioPort);
         audioMenu.DropDownItems.Add("Обновить устройства и статус",null,delegate {audio.Refresh();});
         audioMenu.DropDownItems.Add("О подключении GoXLR Utility…",null,delegate {
-            MessageBox.Show("Поворот крутилки NuPhy меняет только Headphones выбранного GoXLR. Шаг — около 2%. Нажатие остаётся Delete и не выключает звук. Отдельные клавиши Volume +/−/Mute тоже управляют Headphones.\n\nНужен уже настроенный и запущенный GoXLR Utility с локальным HTTP API. Это подключение использует API GoXLR Utility. DeskSwitch не устанавливает и не запускает Utility: первый запуск Utility может загрузить профиль в устройство.\n\nВыбери serial, затем включи крутилку. Пока функция выключена, клавиши работают обычно. Если функция включена, но GoXLR недоступен, системная громкость не меняется.\n\nОтдельная команда Mute возвращает прежний уровень только в текущем подключении. После ошибки, отключения или смены настроек сохранённый уровень сбрасывается.","GoXLR Utility · Headphones",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            MessageBox.Show("Поворот крутилки NuPhy меняет только Headphones выбранного GoXLR. Шаг — около 2%. Нажатие остаётся Delete и не выключает звук. Отдельные клавиши Volume +/−/Mute тоже управляют Headphones.\n\nНужен уже настроенный и запущенный GoXLR Utility с локальным HTTP API. Это подключение использует API GoXLR Utility. DeskSwitch не устанавливает и не запускает Utility: первый запуск Utility может загрузить профиль в устройство. Исключение: если Utility уже работает, драйвер видит GoXLR, а Utility его не подхватила (Windows загрузилась, пока USB был у Mac), DeskSwitch один раз перезапускает её с той же командной строкой.\n\nВыбери serial, затем включи крутилку. Пока функция выключена, клавиши работают обычно. Если функция включена, но GoXLR недоступен, системная громкость не меняется.\n\nОтдельная команда Mute возвращает прежний уровень только в текущем подключении. После ошибки, отключения или смены настроек сохранённый уровень сбрасывается.","GoXLR Utility · Headphones",MessageBoxButtons.OK,MessageBoxIcon.Information);
         });
         menu.Items.Add(audioMenu);
         menu.Items.Add(new ToolStripSeparator());
@@ -166,15 +168,27 @@ internal sealed class Tray : ApplicationContext {
             if(wheelAttempts>0) {wheelAttempts--; RepairWheel();}
             else wheelTimer.Stop();
         };
-        hotkey = new HotkeyWindow(delegate(string source) {Switch(16,source);}, delegate {volumeOverlay.Dismiss(); ScheduleWheelRepair(); audio.HardwareChanged();});
+        hotkey = new HotkeyWindow(delegate(string source) {Switch(16,source);}, delegate {volumeOverlay.Dismiss(); ScheduleWheelRepair(); audio.HardwareChanged(); utilityWatchdog.DeviceChanged();});
         ScheduleWheelRepair();
+        // Windows booted while GoXLR was on the Mac: Utility may miss its later arrival.
+        utilityTimer.Tick += delegate {CheckUtility();};
+        utilityWatchdog.DeviceChanged(); utilityTimer.Start();
+    }
+    void CheckUtility() {
+        if(!utilityWatchdog.Due) return;
+        var config=audio.Settings;
+        ThreadPool.QueueUserWorkItem(delegate {
+            try {
+                if(utilityWatchdog.Check(config.Serial,config.Port)==GoXlrWatchdogResult.Restarted) audio.HardwareChanged();
+            } catch(Exception error) {Program.Log("GoXLR watchdog: "+error.Message);}
+        });
     }
     void PowerChanged(object sender,PowerModeChangedEventArgs e) {
         volumeOverlay.Dismiss();
         if(e.Mode==PowerModes.Suspend) audio.Suspend(true);
         if(e.Mode==PowerModes.Resume) {
             if(hotkey!=null) hotkey.Refresh(PageDownRefresh.Resume);
-            audio.Suspend(false); ScheduleWheelRepair();
+            audio.Suspend(false); ScheduleWheelRepair(); utilityWatchdog.DeviceChanged();
         }
     }
     void SessionChanged(object sender,SessionSwitchEventArgs e) {
@@ -315,6 +329,7 @@ internal sealed class Tray : ApplicationContext {
     protected override void ExitThreadCore() {
         SystemEvents.PowerModeChanged -= PowerChanged;
         SystemEvents.SessionSwitch -= SessionChanged;
+        utilityTimer.Stop(); utilityTimer.Dispose();
         if(volumeHook!=null) volumeHook.Dispose(); audio.Dispose(); volumeOverlay.Dispose();
         wheelTimer.Dispose(); hotkey.Dispose(); icon.Visible=false; icon.Dispose(); dispatch.Dispose(); base.ExitThreadCore();
     }
