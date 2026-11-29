@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from generate import DEVICE, PREFIX, SOURCES, document
-from install import install, merge, read_builtin_devices
+from install import find_karabiner_cli, install, merge, read_builtin_devices
 
 
 def matches(rule, key, modifiers, device=(6645, 4141), app="com.apple.Safari", source=SOURCES[0], standard_fkeys=True):
@@ -132,13 +132,27 @@ class InstallerTests(unittest.TestCase):
             {"from": {"key_code": f"f{i}"}, "to": [{"key_code": f"f{i}"}]} for i in range(1, 13)])
         self.assertNotIn("disable_built_in_keyboard_if_exists", json.dumps(result))
 
+    def test_find_karabiner_cli_prefers_v17_and_falls_back_to_v16(self):
+        with tempfile.TemporaryDirectory() as folder:
+            v17 = Path(folder) / "Helpers" / "karabiner_cli"
+            v16 = Path(folder) / "bin" / "karabiner_cli"
+            v16.parent.mkdir(parents=True)
+            v16.write_text("", encoding="utf-8")
+            self.assertEqual(find_karabiner_cli((v17, v16)), str(v16))
+            v17.parent.mkdir(parents=True)
+            v17.write_text("", encoding="utf-8")
+            self.assertEqual(find_karabiner_cli((v17, v16)), str(v17))
+            with self.assertRaises(ValueError):
+                find_karabiner_cli((Path(folder) / "missing1", Path(folder) / "missing2"))
+
     def test_builtin_identity_comes_from_metadata_and_is_copied_exactly(self):
         devices = [
             {"is_built_in_keyboard": True, "device_identifiers": {"is_keyboard": True}},
             {"device_identifiers": {"vendor_id": 6645, "product_id": 4141, "is_keyboard": True}},
             {"is_built_in_pointing_device": True, "device_identifiers": {"is_pointing_device": True}},
         ]
-        with patch("install.subprocess.run") as run:
+        with patch("install.find_karabiner_cli", return_value="/mock/karabiner_cli"), \
+                patch("install.subprocess.run") as run:
             run.return_value.stdout = json.dumps(devices)
             self.assertEqual(read_builtin_devices(), [{"identifiers": {"is_keyboard": True}, "ignore": True}])
             self.assertEqual(run.call_args.args[0][-1], "--list-connected-devices")
@@ -146,14 +160,16 @@ class InstallerTests(unittest.TestCase):
     def test_unavailable_or_ambiguous_device_metadata_does_not_write(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "new" / "karabiner.json"
-            with patch("install.subprocess.run", side_effect=FileNotFoundError()):
+            with patch("install.find_karabiner_cli", return_value="/mock/karabiner_cli"), \
+                    patch("install.subprocess.run", side_effect=FileNotFoundError()):
                 with self.assertRaises(ValueError):
                     install(path, None)
             self.assertFalse(path.parent.exists())
             for devices in ([], [{"is_built_in_keyboard": True}], [
                     {"is_built_in_keyboard": True, "device_identifiers": {"is_keyboard": True}},
                     {"device_identifiers": {"is_keyboard": True}}]):
-                with patch("install.subprocess.run") as run:
+                with patch("install.find_karabiner_cli", return_value="/mock/karabiner_cli"), \
+                        patch("install.subprocess.run") as run:
                     run.return_value.stdout = json.dumps(devices)
                     with self.assertRaises(ValueError):
                         install(path, None)

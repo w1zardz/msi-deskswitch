@@ -11,9 +11,23 @@ import tempfile
 from generate import DEVICE, PREFIX, document
 
 
+KARABINER_CLI_PATHS = (
+    Path("/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"),
+    Path("/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"),
+)
+
+
+def find_karabiner_cli(candidates=KARABINER_CLI_PATHS):
+    """Locate karabiner_cli across Karabiner-Elements 17+ and 16.x layouts."""
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    raise ValueError("Не найден karabiner_cli. Установи и открой Karabiner-Elements 16.3 или новее; файл не изменён.")
+
+
 def read_builtin_devices():
     """Use Karabiner's exact device identity, never a guessed Apple/device filter."""
-    cli = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+    cli = find_karabiner_cli()
     try:
         response = subprocess.run([cli, "--list-connected-devices"], check=True,
                                   capture_output=True, text=True, timeout=5)
