@@ -33,8 +33,23 @@ serial → `StopDaemon`, затем запуск того же exe с той ж�
 читает дефолтный `%APPDATA%\GoXLR-on-Linux\GoXLR-Utility\config\settings.json`;
 синхронизация этого файла с конфигом `%USERPROFILE%\.deskswitch\GoXLR-Utility\settings.json`
 (включая `activate` → `goxlr-utility-ui.exe` и рабочие каталоги/профили) исключает
-открытие браузера с пустым `Default`. Физический тест «Mac первым → Windows → переключение»
-с новым watchdog ещё не подтверждён.
+открытие браузера с пустым `Default`.
+
+**Единый форк `w1zardz/goxlr-utility` (Windows + macOS 26 Tahoe), 08.12.2026:**
+на Windows установлен релизный билд `w1zardz/goxlr-utility` (`goxlr-daemon.exe`,
+`goxlr-launcher.exe`, `goxlr-client.exe`) с исправлением `REG_MULTI_SZ` USB-переподхвата,
+неблокирующим `spawn_blocking` подключением с retry (`1s → 2s → 5s → 10s`),
+тёплым перезапуском `is_device_initialised` (не рвёт 8 аудиоустройств при рестарте
+демона watchdog-ом), SDDL-защитой Named Pipe, атомарными записями, `settings.json.bak`,
+версионными снапшотами (`backups/snapshots/`) и `Origin`-защитой HTTP API (совместимой
+с `GoXlrAudio.cs`, `GoXlrUtilityWatchdog.cs` и `Mac/Native/GoXLR.swift`).
+Поправка обнаружения CoreAudio для macOS 26 Tahoe встроена в сам форк (`241d7f9`);
+в этот репозиторий добавлен `Mac/GoXLR-Utility/build-fork.sh` для сборки форка под
+Apple Silicon, а `Windows/Export-GoXlrProfiles.ps1` теперь в первую очередь читает
+активный `%USERPROFILE%\.deskswitch\GoXLR-Utility\data` (с fallback на `Документы\GoXLR`)
+и исключает каталоги `backups` / `snapshots`.
+Физический тест «Mac первым → Windows → переключение» и сборка/установка форка на MacBook
+ещё не подтверждены.
 
 ## Закрытая крышка и фоновые задачи, 25.10.2026
 

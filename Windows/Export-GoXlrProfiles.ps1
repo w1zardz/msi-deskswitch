@@ -18,11 +18,52 @@ function Assert-NoReparsePath([string]$Path) {
     }
 }
 
+function Test-IsExcludedDirectory([string]$Name) {
+    return $Name -ieq 'backups' -or $Name -ieq 'snapshots'
+}
+
+function Get-GoXlrProfileFiles([string]$RootFolder) {
+    $taskRoot = (Get-Item -LiteralPath $RootFolder -Force).FullName.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    $taskFolders = New-Object 'Collections.Generic.Queue[string]'
+    $taskFiles = New-Object 'Collections.Generic.List[IO.FileInfo]'
+    $taskFolders.Enqueue($taskRoot)
+    while ($taskFolders.Count -gt 0) {
+        foreach ($taskItem in Get-ChildItem -LiteralPath ($taskFolders.Dequeue()) -Force) {
+            if (($taskItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            if ($taskItem.PSIsContainer) {
+                if (Test-IsExcludedDirectory $taskItem.Name) { continue }
+                $taskFolders.Enqueue($taskItem.FullName)
+            } elseif ($taskItem.Extension -ieq '.goxlr' -or $taskItem.Extension -ieq '.goxlrMicProfile') {
+                $taskFiles.Add($taskItem)
+            }
+        }
+    }
+    return ,$taskFiles
+}
+
+function Test-HasBothGoXlrProfileTypes([string]$RootFolder) {
+    if (-not (Test-Path -LiteralPath $RootFolder -PathType Container)) { return $false }
+    try {
+        Assert-NoReparsePath $RootFolder
+        $taskCandidateFiles = Get-GoXlrProfileFiles $RootFolder
+    } catch {
+        return $false
+    }
+    $taskMain = @($taskCandidateFiles | Where-Object { $_.Extension -ieq '.goxlr' }).Count
+    $taskMic = @($taskCandidateFiles | Where-Object { $_.Extension -ieq '.goxlrMicProfile' }).Count
+    return ($taskMain -gt 0 -and $taskMic -gt 0)
+}
+
 try {
     if (-not $PSBoundParameters.ContainsKey('SourceFolder')) {
-        $SourceFolder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GoXLR'
-        if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
-            if (-not $taskInteractive) { throw 'Папка Документы\GoXLR не найдена. Укажи -SourceFolder.' }
+        $taskUtilityData = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.deskswitch\GoXLR-Utility\data'
+        $taskLegacyDocuments = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GoXLR'
+        if (Test-HasBothGoXlrProfileTypes $taskUtilityData) {
+            $SourceFolder = $taskUtilityData
+        } elseif (Test-Path -LiteralPath $taskLegacyDocuments -PathType Container) {
+            $SourceFolder = $taskLegacyDocuments
+        } else {
+            if (-not $taskInteractive) { throw 'Папки %USERPROFILE%\.deskswitch\GoXLR-Utility\data и Документы\GoXLR не найдены. Укажи -SourceFolder.' }
             Add-Type -AssemblyName System.Windows.Forms
             $taskDialog = New-Object Windows.Forms.FolderBrowserDialog
             try {
@@ -38,16 +79,7 @@ try {
     }
     Assert-NoReparsePath $SourceFolder
     $taskSource = (Get-Item -LiteralPath $SourceFolder -Force).FullName.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-    $taskFolders = New-Object 'Collections.Generic.Queue[string]'
-    $taskFiles = New-Object 'Collections.Generic.List[IO.FileInfo]'
-    $taskFolders.Enqueue($taskSource)
-    while ($taskFolders.Count -gt 0) {
-        foreach ($taskItem in Get-ChildItem -LiteralPath ($taskFolders.Dequeue()) -Force) {
-            if (($taskItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-            if ($taskItem.PSIsContainer) { $taskFolders.Enqueue($taskItem.FullName) }
-            elseif ($taskItem.Extension -ieq '.goxlr' -or $taskItem.Extension -ieq '.goxlrMicProfile') { $taskFiles.Add($taskItem) }
-        }
-    }
+    $taskFiles = Get-GoXlrProfileFiles $SourceFolder
     $taskMainCount = @($taskFiles | Where-Object { $_.Extension -ieq '.goxlr' }).Count
     $taskMicCount = @($taskFiles | Where-Object { $_.Extension -ieq '.goxlrMicProfile' }).Count
     if ($taskMainCount -eq 0 -or $taskMicCount -eq 0) {
@@ -91,7 +123,7 @@ try {
         if ($taskCreated) { Remove-Item -LiteralPath $taskZipPath -Force }
         throw
     }
-    $taskMessage = "Готово: $taskMainCount основных профилей, $taskMicCount профилей микрофона.`r`n`r`n$taskZipPath`r`n`r`nПеренеси этот ZIP на Mac. Исходные настройки не изменены; сэмплы и логи не включены."
+    $taskMessage = "Готово: $taskMainCount основных профилей, $taskMicCount профилей микрофона.`r`n`r`n$taskZipPath`r`n`r`nПеренеси этот ZIP на Mac. Исходные настройки не изменены; бэкапы, сэмплы и логи не включены."
     Write-Host $taskMessage
     if ($taskInteractive) {
         Add-Type -AssemblyName System.Windows.Forms
