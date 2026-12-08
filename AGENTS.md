@@ -18,6 +18,24 @@ serial → `StopDaemon`, затем запуск того же exe с той ж�
 при USB на Mac/коде 43 ничего не делать. Логи `GoXLR watchdog:` в status.log.
 Физическая проверка сценария «Mac первым → Windows → переключение» ещё нужна.
 
+**Windows обновлена 08.12.2026:** после BSOD `0xD1` (`USBXHCI!Isoch_Stage_CompleteTD`
+на драйвере `5.12.0.25198`) драйвер GoXLR обновлён до `5.57.0.26390` (`goxlr_audio.sys 5.57.0.0`),
+официальный `GoXLR App 1.6.4.014` удалён после резервного копирования профилей.
+Сборка DeskSwitch из `5c45992` (с `GoXlrUtilityWatchdog.cs`) установлена в
+`%USERPROFILE%\.deskswitch\DeskSwitch.exe` (SHA-256 совпал со сборкой:
+`9624b4c8881313cacdaf8c64afa74b46c55d41fc3b5de7d124e76258ece12a2a`), `goxlr.json`
+сохранён побайтно, прежний EXE и конфиг скопированы до обновления. Локально прошли
+все 8 Windows-наборов проверок (177 GoXLR, 24 watchdog, startup, 243 mouse, 16 PageDown,
+13 overlay, export, import, audio-setup). В свежем `status.log`: `PageDown listener ready`,
+`MX Master 3S wheel mode=0`, `Thumb wheel native: mode=0`, `Side buttons diversion is off`.
+Также подтверждена гонка меню «Пуск»: `goxlr-launcher.exe`, запущенный раньше ярлыка
+`Startup\GoXLR Utility.lnk`, стартует `goxlr-daemon.exe --start-ui` без `--config` и
+читает дефолтный `%APPDATA%\GoXLR-on-Linux\GoXLR-Utility\config\settings.json`;
+синхронизация этого файла с конфигом `%USERPROFILE%\.deskswitch\GoXLR-Utility\settings.json`
+(включая `activate` → `goxlr-utility-ui.exe` и рабочие каталоги/профили) исключает
+открытие браузера с пустым `Default`. Физический тест «Mac первым → Windows → переключение»
+с новым watchdog ещё не подтверждён.
+
 ## Закрытая крышка и фоновые задачи, 25.10.2026
 
 По прямому решению владельца защита системы теперь действует также при AC +

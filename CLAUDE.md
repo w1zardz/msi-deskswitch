@@ -18,6 +18,15 @@ serial → `StopDaemon`, затем запуск того же exe с той ж�
 при USB на Mac/коде 43 ничего не делать. Логи `GoXLR watchdog:` в status.log.
 Физическая проверка сценария «Mac первым → Windows → переключение» ещё нужна.
 
+**Windows обновлена 08.12.2026:** драйвер GoXLR обновлён `5.12 → 5.57.0.26390`,
+официальный `GoXLR App 1.6.4.014` удалён (профили сохранены), DeskSwitch собран из
+`5c45992` (с `GoXlrUtilityWatchdog.cs`) и установлен в `~/.deskswitch` (SHA-256
+совпал, `goxlr.json` сохранён побайтно). Прошли все 8 Windows-наборов тестов
+(включая 24 watchdog checks). Дефолтный `%APPDATA%\GoXLR-on-Linux\GoXLR-Utility\config\settings.json`
+синхронизирован с `~/.deskswitch\GoXLR-Utility\settings.json` (`activate` → `goxlr-utility-ui.exe`),
+чтобы ранний клик по `goxlr-launcher.exe` из «Пуска» не открывал браузер с `Default`.
+Физический тест KVM «Mac первым → Windows» ещё нужен.
+
 ## Фоновые задачи с закрытой крышкой, 25.10.2026
 
 AC + открытый Claude Desktop/Codex Desktop/ChatGPT/Claude Code/Codex CLI теперь
