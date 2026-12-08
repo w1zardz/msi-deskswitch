@@ -90,7 +90,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable {
     protected override void WndProc(ref Message m) {
         if (m.Msg==0x312 && m.WParam.ToInt32()==1) action("Ctrl+Shift+F11");
         if (m.Msg==PageDownReleased) action("PageDown hook generation="+m.WParam.ToInt32());
-        if (m.Msg==0x219) {Refresh(PageDownRefresh.UsbChanged); devicesChanged();}
+        if (m.Msg==0x219) devicesChanged();
         base.WndProc(ref m);
     }
     public void Dispose() {
@@ -124,6 +124,7 @@ internal sealed class Tray : ApplicationContext {
     string lastAudioNotification;
     string lastOverlayError;
     readonly System.Windows.Forms.Timer wheelTimer = new System.Windows.Forms.Timer {Interval=1500};
+    readonly System.Windows.Forms.Timer deviceChangeTimer = new System.Windows.Forms.Timer {Interval=400};
     readonly GoXlrUtilityWatchdog utilityWatchdog = new GoXlrUtilityWatchdog(new GoXlrUtilityHost(Program.Log),Program.Log);
     readonly System.Windows.Forms.Timer utilityTimer = new System.Windows.Forms.Timer {Interval=5000};
     public Tray() {
@@ -168,7 +169,14 @@ internal sealed class Tray : ApplicationContext {
             if(wheelAttempts>0) {wheelAttempts--; RepairWheel();}
             else wheelTimer.Stop();
         };
-        hotkey = new HotkeyWindow(delegate(string source) {Switch(16,source);}, delegate {volumeOverlay.Dismiss(); ScheduleWheelRepair(); audio.HardwareChanged(); utilityWatchdog.DeviceChanged();});
+        deviceChangeTimer.Tick += delegate {
+            deviceChangeTimer.Stop();
+            if(hotkey!=null) hotkey.Refresh(PageDownRefresh.UsbChanged);
+            ScheduleWheelRepair();
+            audio.HardwareChanged();
+            utilityWatchdog.DeviceChanged();
+        };
+        hotkey = new HotkeyWindow(delegate(string source) {Switch(16,source);}, delegate {volumeOverlay.Dismiss(); deviceChangeTimer.Stop(); deviceChangeTimer.Start();});
         ScheduleWheelRepair();
         // Windows booted while GoXLR was on the Mac: Utility may miss its later arrival.
         utilityTimer.Tick += delegate {CheckUtility();};
@@ -330,6 +338,7 @@ internal sealed class Tray : ApplicationContext {
         SystemEvents.PowerModeChanged -= PowerChanged;
         SystemEvents.SessionSwitch -= SessionChanged;
         utilityTimer.Stop(); utilityTimer.Dispose();
+        deviceChangeTimer.Stop(); deviceChangeTimer.Dispose();
         if(volumeHook!=null) volumeHook.Dispose(); audio.Dispose(); volumeOverlay.Dispose();
         wheelTimer.Dispose(); hotkey.Dispose(); icon.Visible=false; icon.Dispose(); dispatch.Dispose(); base.ExitThreadCore();
     }

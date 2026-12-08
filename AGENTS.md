@@ -51,6 +51,14 @@ Apple Silicon, а `Windows/Export-GoXlrProfiles.ps1` теперь в перву�
 Физический тест «Mac первым → Windows → переключение» и сборка/установка форка на MacBook
 ещё не подтверждены.
 
+**Дебаунс `WM_DEVICECHANGE` (09.12.2026):** в `Windows/DeskSwitch.cs` добавлен таймер
+коалесцирования `deviceChangeTimer` (400 мс) для всплесков Win32 `WM_DEVICECHANGE` (`0x219`):
+при сериях USB/Bluetooth-уведомлений `volumeOverlay` скрывается сразу, а `PageDownHook.Refresh`,
+`ScheduleWheelRepair`, `GoXlrAudio.HardwareChanged` и `utilityWatchdog.DeviceChanged`
+вызываются один раз после затухания серии (таймер корректно освобождается в `ExitThreadCore`).
+Все 8 Windows-тестов прошли, новый `DeskSwitch.exe` установлен в `%USERPROFILE%\.deskswitch`
+с сохранением `goxlr.json` побайтно.
+
 ## Закрытая крышка и фоновые задачи, 25.10.2026
 
 По прямому решению владельца защита системы теперь действует также при AC +
