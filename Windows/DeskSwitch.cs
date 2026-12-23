@@ -156,7 +156,12 @@ internal sealed class Tray : ApplicationContext {
     readonly GoXlrAudio audio;
     readonly GoXlrVolumeHook volumeHook;
     readonly HeadphonesOverlay volumeOverlay = new HeadphonesOverlay();
-    readonly ToolStripMenuItem chatterEnabled = new ToolStripMenuItem("Защита от двойных нажатий NuPhy (28 мс)");
+    readonly ToolStripMenuItem chatterMenu = new ToolStripMenuItem("Антидребезг NuPhy (50 мс)");
+    readonly ToolStripMenuItem chatterStatus = new ToolStripMenuItem("Подавлено дублей: 0") {Enabled=false};
+    readonly ToolStripMenuItem chatterOff = new ToolStripMenuItem("Выкл");
+    readonly ToolStripMenuItem chatter30 = new ToolStripMenuItem("30 мс (мягкий)");
+    readonly ToolStripMenuItem chatter50 = new ToolStripMenuItem("50 мс (рекомендуется)");
+    readonly ToolStripMenuItem chatter65 = new ToolStripMenuItem("65 мс (усиленный)");
     readonly ToolStripMenuItem audioMenu = new ToolStripMenuItem("Крутилка: громкость Windows");
     readonly ToolStripMenuItem audioEnabled = new ToolStripMenuItem("Крутилка → Headphones GoXLR");
     readonly ToolStripMenuItem audioStatus = new ToolStripMenuItem("GoXLR Utility: проверка…") {Enabled=false};
@@ -181,7 +186,13 @@ internal sealed class Tray : ApplicationContext {
         menu.Items.Add("MacBook — PageDown", null, delegate { Switch(16,"tray-menu"); });
         menu.Items.Add("Windows — DisplayPort", null, delegate { Switch(15,"tray-menu"); });
         menu.Items.Add("Восстановить колёса и боковые кнопки MX Master 3S", null, delegate { RepairWheel(); });
-        menu.Items.Add(chatterEnabled);
+        chatterMenu.DropDownItems.Add(chatterStatus);
+        chatterMenu.DropDownItems.Add(new ToolStripSeparator());
+        chatterMenu.DropDownItems.Add(chatterOff);
+        chatterMenu.DropDownItems.Add(chatter30);
+        chatterMenu.DropDownItems.Add(chatter50);
+        chatterMenu.DropDownItems.Add(chatter65);
+        menu.Items.Add(chatterMenu);
         audioMenu.DropDownItems.Add(audioStatus);
         audioMenu.DropDownItems.Add(audioEnabled);
         audioMenu.DropDownItems.Add(audioDevices);
@@ -197,17 +208,10 @@ internal sealed class Tray : ApplicationContext {
         icon.DoubleClick += delegate { Switch(16,"tray-double-click"); };
         try {keyboardSettings=KeyboardSettings.Load();}
         catch(Exception error) {keyboardSettings=new KeyboardSettings(); Program.Log("Keyboard settings: "+error.Message);}
-        chatterEnabled.Click += delegate {
-            keyboardSettings.ChatterFilterEnabled=!keyboardSettings.ChatterFilterEnabled;
-            try {
-                keyboardSettings.Save();
-                if(hotkey!=null) hotkey.SetChatterWindowMs(keyboardSettings.ActiveWindowMs);
-                UpdateChatterMenu();
-                Program.Log("Keyboard chatter filter: enabled="+keyboardSettings.ChatterFilterEnabled+" windowMs="+keyboardSettings.ActiveWindowMs);
-            } catch(Exception error) {
-                MessageBox.Show(error.Message,"Настройки клавиатуры",MessageBoxButtons.OK,MessageBoxIcon.Error);
-            }
-        };
+        chatterOff.Click += delegate { SaveChatter(false, keyboardSettings.ChatterWindowMs); };
+        chatter30.Click += delegate { SaveChatter(true, 30); };
+        chatter50.Click += delegate { SaveChatter(true, 50); };
+        chatter65.Click += delegate { SaveChatter(true, 65); };
         GoXlrSettings audioSettings;
         try {audioSettings=GoXlrSettings.Load();}
         catch(Exception error) {audioSettings=new GoXlrSettings(); Program.Log("GoXLR settings: "+error.Message);}
@@ -335,11 +339,29 @@ internal sealed class Tray : ApplicationContext {
         else if(audioUpdateError || !found) audioMenu.Text="Крутилка: GoXLR недоступен";
         else audioMenu.Text="Крутилка: Headphones GoXLR";
     }
+    void SaveChatter(bool enabled, int windowMs) {
+        keyboardSettings.ChatterFilterEnabled = enabled;
+        keyboardSettings.ChatterWindowMs = windowMs;
+        try {
+            keyboardSettings.Save();
+            if (hotkey != null) hotkey.SetChatterWindowMs(keyboardSettings.ActiveWindowMs);
+            UpdateChatterMenu();
+            Program.Log("Keyboard chatter filter: enabled=" + keyboardSettings.ChatterFilterEnabled + " windowMs=" + keyboardSettings.ActiveWindowMs);
+        } catch (Exception error) {
+            MessageBox.Show(error.Message, "Настройки клавиатуры", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
     void UpdateChatterMenu() {
-        int window = keyboardSettings.ChatterWindowMs <= 0 ? KeyChatterFilter.DefaultWindowMs : keyboardSettings.ChatterWindowMs;
+        int active = keyboardSettings.ActiveWindowMs;
         long count = hotkey != null ? hotkey.SuppressedChatterCount : 0;
-        chatterEnabled.Checked = keyboardSettings.ChatterFilterEnabled;
-        chatterEnabled.Text = "Защита от двойных нажатий NuPhy (" + window + " мс)" + (count > 0 ? " · подавлено: " + count : "");
+        chatterStatus.Text = "Подавлено дублей за сессию: " + count;
+        chatterOff.Checked = active == 0;
+        chatter30.Checked = active == 30;
+        chatter50.Checked = active == 50;
+        chatter65.Checked = active == 65;
+        chatterMenu.Text = active > 0
+            ? ("Антидребезг NuPhy (" + active + " мс)" + (count > 0 ? " · " + count : ""))
+            : "Антидребезг NuPhy (выкл)";
     }
     void SaveAudio(GoXlrSettings value) {
         try {

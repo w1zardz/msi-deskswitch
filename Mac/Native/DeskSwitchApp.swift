@@ -205,7 +205,7 @@ struct DeskSettings: View {
                         if !model.lastLanguage.isEmpty {
                             Text("Язык: " + model.lastLanguage).font(.system(size: 11)).foregroundStyle(.secondary)
                         }
-                        Toggle("Защита от двойных нажатий (дребезг 28 мс)", isOn: $model.chatterFilterEnabled)
+                        Toggle("Защита от двойных нажатий (дребезг 50 мс)", isOn: $model.chatterFilterEnabled)
                         if !model.accessibility || !model.shortcutsReady {
                             Divider()
                             Label("Клавиши ждут разрешения macOS", systemImage: "lock")

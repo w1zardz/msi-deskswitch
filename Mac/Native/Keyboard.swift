@@ -113,7 +113,7 @@ struct LanguageChordState {
 // Suppresses mechanical switch contact bounce (key chatter) where the same physical key
 // emits a non-autorepeat keyDown within windowNanoseconds after keyUp.
 struct KeyChatterState {
-    static let defaultWindowNanoseconds: UInt64 = 28_000_000 // 28 ms
+    static let defaultWindowNanoseconds: UInt64 = 50_000_000 // 50 ms
     struct Slot {
         var down = false
         var suppressed = false

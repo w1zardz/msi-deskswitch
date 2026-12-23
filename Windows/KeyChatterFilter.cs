@@ -6,9 +6,9 @@ using System.Threading;
 // Holding a key (OS auto-repeat without an intervening KeyUp), different keys pressed
 // simultaneously, modifiers, volume rotary turns, and synthetic input are never blocked.
 internal sealed class KeyChatterFilter {
-    public const int DefaultWindowMs = 28;
+    public const int DefaultWindowMs = 50;
     public const int MinWindowMs = 5;
-    public const int MaxWindowMs = 80;
+    public const int MaxWindowMs = 100;
     const uint ExtendedFlag = 0x01u;
     const uint LowerIlInjectedFlag = 0x02u;
     const uint InjectedFlag = 0x10u;
