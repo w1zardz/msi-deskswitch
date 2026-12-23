@@ -32,45 +32,70 @@ task_release="$task_stage/native"
 task_app="$task_release/MSI DeskSwitch.app"
 mkdir -p "$task_app/Contents/MacOS" "$task_app/Contents/Resources/Licenses"
 
-python3 - "$task_root" "$task_cache" "$task_app/Contents/Resources" <<'PY'
-import importlib.util
-import json
+python3 - "$task_cache" "$task_stage" <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+import tarfile
+import urllib.request
+
+cache, stage = map(Path, sys.argv[1:])
+digest = '180f9d922fb41e5cf8334ab7902232110c4a31006094425393bbfbb7647d038b'
+name = 'm1ddc-1.3.4.tar.gz'
+url = 'https://github.com/waydabber/m1ddc/archive/refs/tags/v1.3.4.tar.gz'
+archive_path = cache / name
+data = archive_path.read_bytes() if archive_path.is_file() else urllib.request.urlopen(
+    urllib.request.Request(url, headers={'User-Agent': 'MSI-DeskSwitch-build'}), timeout=120).read()
+if hashlib.sha256(data).hexdigest() != digest:
+    raise RuntimeError('SHA-256 mismatch: ' + name)
+if not archive_path.is_file():
+    archive_path.write_bytes(data)
+with tarfile.open(archive_path, 'r:gz') as archive:
+    for member in ['m1ddc-1.3.4/LICENSE',
+                   'm1ddc-1.3.4/headers/avservice.h', 'm1ddc-1.3.4/headers/i2c.h',
+                   'm1ddc-1.3.4/headers/ioregistry.h', 'm1ddc-1.3.4/headers/utils.h',
+                   'm1ddc-1.3.4/sources/ioregistry.m', 'm1ddc-1.3.4/sources/i2c.m',
+                   'm1ddc-1.3.4/sources/avservice.m', 'm1ddc-1.3.4/sources/m1ddc.m']:
+        target = stage / member
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(archive.extractfile(member).read())
+print('Verified pinned m1ddc 1.3.4 source archive.')
+PY
+
+printf '%s\n' 'Building m1ddc 1.3.4 for Apple Silicon / macOS 13+…'
+xcrun clang -O2 -Wall -Werror -Wextra -fmodules \
+    -target arm64-apple-macos13.0 \
+    -I "$task_stage/m1ddc-1.3.4/headers" \
+    "$task_stage/m1ddc-1.3.4/sources/ioregistry.m" \
+    "$task_stage/m1ddc-1.3.4/sources/i2c.m" \
+    "$task_stage/m1ddc-1.3.4/sources/avservice.m" \
+    "$task_stage/m1ddc-1.3.4/sources/m1ddc.m" \
+    -framework CoreDisplay \
+    -o "$task_app/Contents/Resources/m1ddc"
+chmod 755 "$task_app/Contents/Resources/m1ddc"
+cp "$task_stage/m1ddc-1.3.4/LICENSE" "$task_app/Contents/Resources/Licenses/m1ddc-LICENSE"
+
+python3 - "$task_app/Contents/Resources/m1ddc" <<'PY'
 from pathlib import Path
 import struct
 import sys
-import tarfile
 
-root, cache, resources = map(Path, sys.argv[1:])
-spec = importlib.util.spec_from_file_location('legacy_packaging', root / 'packaging/build_mac.py')
-packaging = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(packaging)
-digest = 'fd4b3c88cd24a1992cb6eb8fa0c82edc301ef5831de19416cc5691c758b4b03d'
-name = 'm1ddc-1.2.0-arm64-ventura.tar.gz'
-headers = None
-if not (cache / name).is_file():
-    token = json.loads(packaging.fetch('https://ghcr.io/token?service=ghcr.io&scope=repository:homebrew/core/m1ddc:pull'))['token']
-    headers = {'Authorization': 'Bearer ' + token, 'User-Agent': 'MSI-DeskSwitch-build'}
-archive_path = packaging.cached(cache, name, digest, 'https://ghcr.io/v2/homebrew/core/m1ddc/blobs/sha256:' + digest, headers)
-with tarfile.open(archive_path, 'r:gz') as archive:
-    binary = archive.extractfile('m1ddc/1.2.0/bin/m1ddc').read()
-    header = struct.unpack_from('<IiiIIIII', binary)
-    if header[0] != 0xFEEDFACF or header[1] != 0x100000C:
-        raise RuntimeError('Expected arm64 Mach-O m1ddc')
-    offset = 32
-    for _ in range(header[4]):
-        command, size = struct.unpack_from('<II', binary, offset)
-        if size < 8 or offset + size > len(binary):
-            raise RuntimeError('Invalid Mach-O load command')
-        if command in (0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023):
-            start = offset + struct.unpack_from('<I', binary, offset + 8)[0]
-            dependency = binary[start:offset + size].split(b'\0', 1)[0].decode()
-            if not dependency.startswith(('/usr/lib/', '/System/Library/')):
-                raise RuntimeError('Non-system m1ddc dependency: ' + dependency)
-        offset += size
-    (resources / 'm1ddc').write_bytes(binary)
-    (resources / 'm1ddc').chmod(0o755)
-    (resources / 'Licenses/m1ddc-LICENSE').write_bytes(archive.extractfile('m1ddc/1.2.0/LICENSE').read())
-print('Verified pinned m1ddc archive, architecture and system dependencies.')
+binary = Path(sys.argv[1]).read_bytes()
+header = struct.unpack_from('<IiiIIIII', binary)
+if header[0] != 0xFEEDFACF or header[1] != 0x100000C:
+    raise RuntimeError('Expected arm64 Mach-O m1ddc')
+offset = 32
+for _ in range(header[4]):
+    command, size = struct.unpack_from('<II', binary, offset)
+    if size < 8 or offset + size > len(binary):
+        raise RuntimeError('Invalid Mach-O load command')
+    if command in (0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023):
+        start = offset + struct.unpack_from('<I', binary, offset + 8)[0]
+        dependency = binary[start:offset + size].split(b'\0', 1)[0].decode()
+        if not dependency.startswith(('/usr/lib/', '/System/Library/')):
+            raise RuntimeError('Non-system m1ddc dependency: ' + dependency)
+    offset += size
+print('Verified built m1ddc 1.3.4 architecture and system dependencies.')
 PY
 
 cp "$task_native/Info.plist" "$task_app/Contents/Info.plist"

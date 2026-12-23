@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 HAMMER_HASH = '11bb1c90faf5427f37c7bd4fe7eab9774ae43e1d5cb020c5b3088dac32849efa'
-M1_HASH = 'fd4b3c88cd24a1992cb6eb8fa0c82edc301ef5831de19416cc5691c758b4b03d'
+M1_HASH = '4eb8628e29bab322d6cbc2c73a9f1de90f0cd2b0fe099ad1585fcf2eb8966809'
 
 def fetch(url, headers=None):
     req = urllib.request.Request(url, headers=headers or {'User-Agent': 'MSI-DeskSwitch-build'})
@@ -34,7 +34,7 @@ def main():
     args.cache.mkdir(parents=True, exist_ok=True)
     hammer = cached(args.cache, 'Hammerspoon-1.1.1.zip', HAMMER_HASH,
                     'https://github.com/Hammerspoon/hammerspoon/releases/download/1.1.1/Hammerspoon-1.1.1.zip')
-    m1name = 'm1ddc-1.2.0-arm64-ventura.tar.gz'
+    m1name = 'm1ddc-1.3.4-arm64-sequoia.tar.gz'
     headers = None
     if not (args.cache / m1name).exists():
         token = json.loads(fetch('https://ghcr.io/token?service=ghcr.io&scope=repository:homebrew/core/m1ddc:pull'))['token']
@@ -42,7 +42,7 @@ def main():
     m1 = cached(args.cache, m1name, M1_HASH,
                 'https://ghcr.io/v2/homebrew/core/m1ddc/blobs/sha256:' + M1_HASH, headers)
     with tarfile.open(m1, 'r:gz') as archive:
-        binary = archive.extractfile('m1ddc/1.2.0/bin/m1ddc').read()
+        binary = archive.extractfile('m1ddc/1.3.4/bin/m1ddc').read()
         header = struct.unpack_from('<IiiIIIII', binary)
         if header[0] != 0xFEEDFACF or header[1] != 0x100000C:
             raise RuntimeError('Expected an arm64 Mach-O executable')

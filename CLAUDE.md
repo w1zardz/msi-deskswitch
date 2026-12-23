@@ -27,6 +27,13 @@ serial → `StopDaemon`, затем запуск того же exe с той ж�
 чтобы ранний клик по `goxlr-launcher.exe` из «Пуска» не открывал браузер с `Default`.
 Физический тест KVM «Mac первым → Windows» ещё нужен.
 
+## Антидребезг NuPhy Air100 V3, фильтрация USB-KVM и обновление зависимостей, 23.12.2026
+
+- На подключённой к MSI MAG 322UPF клавиатуре **NuPhy Air100 V3 (`19f5:102d`)** подтверждена актуальная прошивка **`1.0.6.6`** (`NuPhyIO 2.2.9`), аппаратный антидребезг `KeyboardFunc` переведён `2 (Intermediate) → 3 (High)` в `M1 Mac` и `M2 Windows` и проверен повторным чтением по HID.
+- В `Windows/KeyChatterFilter.cs` (`~/.deskswitch/keyboard.json`, переключатель в трее) и `Mac/Native/Keyboard.swift` (`KeyChatterState`, Mac `2.3.0`) добавлен фильтр дребезга механических свитчей (**28 мс** после `KeyUp` той же клавиши) без влияния на удержание, разные клавиши, модификаторы, крутилку и макросы.
+- `Windows/KvmUsbWatch.cs` фильтрует `WM_DEVICECHANGE` по реальным USB-устройствам KVM (`1462` MSI, `19f5` NuPhy, `046d` Bolt, `1220` GoXLR), устраняя ложные срабатывания каждые ~75 с от Bluetooth (`Яндекс Станция Миди`).
+- Зависимости обновлены: `m1ddc 1.2.0 → 1.3.4`, `actions/checkout@v7.0.1`, `actions/upload-artifact@v7.0.2`. Прошли все 10 Windows-тестов, 17 тестов Karabiner и `packaging/build_mac.py`. Установлен `~/.deskswitch/DeskSwitch.exe` (`fd61034131822c50dadc9292a877032fb0ec68f8df6e1950c0e5a43b3f022e59`), `goxlr.json` сохранён побайтно.
+
 ## Фоновые задачи с закрытой крышкой, 25.10.2026
 
 AC + открытый Claude Desktop/Codex Desktop/ChatGPT/Claude Code/Codex CLI теперь

@@ -15,11 +15,11 @@ task_arm="$(sysctl -n hw.optional.arm64 2>/dev/null || true)"
 [[ "$task_arm" == 1 ]] || task_fail 'Этот пакет предназначен для Mac с чипом Apple M-серии.'
 task_os="$(sw_vers -productVersion)"
 task_major="${task_os%%.*}"
-[[ "$task_major" -ge 13 ]] || task_fail 'Для этого пакета требуется macOS 13 или новее.'
+[[ "$task_major" -ge 15 ]] || task_fail 'Для этого пакета требуется macOS 15 или новее (для macOS 13+ используй нативный пакет DeskSwitch-Mac-Native.zip).'
 printf '%s\n' 'Настройка MSI: PageDown → Windows'
 cd "$task_dir"
 printf '%s\n' '11bb1c90faf5427f37c7bd4fe7eab9774ae43e1d5cb020c5b3088dac32849efa  Hammerspoon-1.1.1.zip' \
-    'fd4b3c88cd24a1992cb6eb8fa0c82edc301ef5831de19416cc5691c758b4b03d  m1ddc-1.2.0-arm64-ventura.tar.gz' | /usr/bin/shasum -a 256 -c -
+    '4eb8628e29bab322d6cbc2c73a9f1de90f0cd2b0fe099ad1585fcf2eb8966809  m1ddc-1.3.4-arm64-sequoia.tar.gz' | /usr/bin/shasum -a 256 -c -
 task_tmp="$(mktemp -d "${TMPDIR:-/tmp}/msi-deskswitch.XXXXXX")"
 task_cleanup() {
     case "$task_tmp" in
@@ -29,9 +29,9 @@ task_cleanup() {
 trap task_cleanup EXIT
 task_config="$HOME/.hammerspoon"
 mkdir -p "$task_config/desk-switch-bin"
-tar -xzf "$task_dir/m1ddc-1.2.0-arm64-ventura.tar.gz" -C "$task_tmp"
-/usr/bin/install -m 755 "$task_tmp/m1ddc/1.2.0/bin/m1ddc" "$task_config/desk-switch-bin/m1ddc"
-cp "$task_tmp/m1ddc/1.2.0/LICENSE" "$task_config/desk-switch-bin/m1ddc-LICENSE"
+tar -xzf "$task_dir/m1ddc-1.3.4-arm64-sequoia.tar.gz" -C "$task_tmp"
+/usr/bin/install -m 755 "$task_tmp/m1ddc/1.3.4/bin/m1ddc" "$task_config/desk-switch-bin/m1ddc"
+cp "$task_tmp/m1ddc/1.3.4/LICENSE" "$task_config/desk-switch-bin/m1ddc-LICENSE"
 if [[ -d /Applications/Hammerspoon.app ]]; then
     task_app=/Applications/Hammerspoon.app
 elif [[ -d "$HOME/Applications/Hammerspoon.app" ]]; then

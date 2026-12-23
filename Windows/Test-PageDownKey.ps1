@@ -12,7 +12,7 @@ try {
     if ($NativeHook) {
         if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Native hook input tests must run on the isolated GitHub Actions desktop.' }
         $taskNativeExe = Join-Path $taskTemp 'PageDownHookTests.exe'
-        & $taskCompiler /nologo /target:exe /optimize+ /utf8output /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$taskNativeExe" "$PSScriptRoot\PageDownKey.cs" "$PSScriptRoot\PageDownHook.cs" "$PSScriptRoot\PageDownHookTests.cs"
+        & $taskCompiler /nologo /target:exe /optimize+ /utf8output /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$taskNativeExe" "$PSScriptRoot\PageDownKey.cs" "$PSScriptRoot\KeyChatterFilter.cs" "$PSScriptRoot\PageDownHook.cs" "$PSScriptRoot\PageDownHookTests.cs"
         if ($LASTEXITCODE -ne 0) { throw 'Native PageDown hook test build failed.' }
         & $taskNativeExe --allow-input-injection
         if ($LASTEXITCODE -ne 0) { throw 'Native PageDown hook tests failed.' }

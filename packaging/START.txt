@@ -19,15 +19,15 @@ NuPhy: Wired. MSI: KVM Auto.
 
 Homebrew, инструменты разработчика и пароль администратора для копирования файлов
 не нужны. macOS может отдельно потребовать подтверждение разрешения Hammerspoon.
-Нужны Mac Apple M-серии и macOS 13+.
+Нужны Mac Apple M-серии и macOS 15+ (нативный пакет DeskSwitch-Mac-Native работает на macOS 13+).
 
 Содержимое:
 • Hammerspoon 1.1.1 — оригинальный архив официального релиза.
   https://github.com/Hammerspoon/hammerspoon/releases/tag/1.1.1
   SHA256: 11bb1c90faf5427f37c7bd4fe7eab9774ae43e1d5cb020c5b3088dac32849efa
-• m1ddc 1.2.0 — готовая сборка Homebrew для arm64 Ventura; без сторонних зависимостей.
+• m1ddc 1.3.4 — готовая сборка Homebrew для arm64 Sequoia; без сторонних зависимостей.
   https://formulae.brew.sh/formula/m1ddc
-  SHA256: fd4b3c88cd24a1992cb6eb8fa0c82edc301ef5831de19416cc5691c758b4b03d
+  SHA256: 4eb8628e29bab322d6cbc2c73a9f1de90f0cd2b0fe099ad1585fcf2eb8966809
 • desk-switch.lua — настройка именно для MSI MAG 322UPF.
 
 Установщик проверяет контрольные суммы, сохраняет резервную копию существующей

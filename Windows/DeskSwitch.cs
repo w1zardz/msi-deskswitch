@@ -5,8 +5,45 @@ using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+
+internal sealed class KeyboardSettings {
+    public bool ChatterFilterEnabled { get; set; }
+    public int ChatterWindowMs { get; set; }
+    public KeyboardSettings() {
+        ChatterFilterEnabled = true;
+        ChatterWindowMs = KeyChatterFilter.DefaultWindowMs;
+    }
+    public int ActiveWindowMs {
+        get {
+            int window = ChatterWindowMs <= 0 ? KeyChatterFilter.DefaultWindowMs : KeyChatterFilter.ClampWindowMs(ChatterWindowMs);
+            return ChatterFilterEnabled ? window : 0;
+        }
+    }
+    static string FilePath { get { return Path.Combine(DeskSwitchStorage.DirectoryPath, "keyboard.json"); } }
+    public static KeyboardSettings Load() {
+        if (!File.Exists(FilePath)) return new KeyboardSettings();
+        var loaded = new JavaScriptSerializer().Deserialize<KeyboardSettings>(File.ReadAllText(FilePath));
+        if (loaded == null) return new KeyboardSettings();
+        loaded.ChatterWindowMs = loaded.ChatterWindowMs <= 0
+            ? KeyChatterFilter.DefaultWindowMs
+            : KeyChatterFilter.ClampWindowMs(loaded.ChatterWindowMs);
+        return loaded;
+    }
+    public void Save() {
+        ChatterWindowMs = ChatterWindowMs <= 0
+            ? KeyChatterFilter.DefaultWindowMs
+            : KeyChatterFilter.ClampWindowMs(ChatterWindowMs);
+        string dir = DeskSwitchStorage.DirectoryPath;
+        Directory.CreateDirectory(dir);
+        string temp = FilePath + ".tmp";
+        File.WriteAllText(temp, new JavaScriptSerializer().Serialize(this) + Environment.NewLine);
+        if (File.Exists(FilePath)) File.Delete(FilePath);
+        File.Move(temp, FilePath);
+    }
+}
 
 // Only controls the MSI MAG 322UPF input (VCP 0x60).
 // USB sharing requires the monitor's KVM=Auto and the documented cabling.
@@ -69,9 +106,10 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable {
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
     const int PageDownReleased = 0x8001; // WM_APP+1
     readonly Action<string> action;
-    readonly Action devicesChanged;
+    readonly Action<int, string> devicesChanged;
     readonly PageDownHook pageDown;
-    public HotkeyWindow(Action<string> onHotkey, Action onDevicesChanged) {
+    readonly IntPtr usbNotification;
+    public HotkeyWindow(Action<string> onHotkey, Action<int, string> onDevicesChanged, int chatterWindowMs) {
         action = onHotkey;
         devicesChanged = onDevicesChanged;
         CreateHandle(new CreateParams { Caption="MSI DeskSwitch Hotkey" });
@@ -80,20 +118,27 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable {
             DestroyHandle();
             throw new Exception("Ctrl+Shift+F11 is already used by another app.");
         }
-        try {pageDown=new PageDownHook(Handle,PageDownReleased,Program.Log);}
+        try {
+            pageDown = new PageDownHook(Handle, PageDownReleased, Program.Log, 30000, chatterWindowMs);
+            usbNotification = KvmUsbNative.RegisterUsbNotifications(Handle);
+        }
         catch {
+            if (pageDown != null) pageDown.Dispose();
             UnregisterHotKey(Handle,1); DestroyHandle();
             throw;
         }
     }
     public void Refresh(PageDownRefresh reason) {if(pageDown!=null) pageDown.Refresh(reason);}
+    public void SetChatterWindowMs(int windowMilliseconds) {if(pageDown!=null) pageDown.SetChatterWindowMs(windowMilliseconds);}
+    public long SuppressedChatterCount { get { return pageDown!=null ? pageDown.SuppressedChatterCount : 0; } }
     protected override void WndProc(ref Message m) {
         if (m.Msg==0x312 && m.WParam.ToInt32()==1) action("Ctrl+Shift+F11");
         if (m.Msg==PageDownReleased) action("PageDown hook generation="+m.WParam.ToInt32());
-        if (m.Msg==0x219) devicesChanged();
+        if (m.Msg==0x219) devicesChanged(m.WParam.ToInt32(), KvmUsbNative.TryReadBroadcastDevicePath(m.LParam));
         base.WndProc(ref m);
     }
     public void Dispose() {
+        KvmUsbNative.UnregisterUsbNotifications(usbNotification);
         pageDown.Dispose();
         UnregisterHotKey(Handle, 1); DestroyHandle();
     }
@@ -111,6 +156,7 @@ internal sealed class Tray : ApplicationContext {
     readonly GoXlrAudio audio;
     readonly GoXlrVolumeHook volumeHook;
     readonly HeadphonesOverlay volumeOverlay = new HeadphonesOverlay();
+    readonly ToolStripMenuItem chatterEnabled = new ToolStripMenuItem("Защита от двойных нажатий NuPhy (28 мс)");
     readonly ToolStripMenuItem audioMenu = new ToolStripMenuItem("Крутилка: громкость Windows");
     readonly ToolStripMenuItem audioEnabled = new ToolStripMenuItem("Крутилка → Headphones GoXLR");
     readonly ToolStripMenuItem audioStatus = new ToolStripMenuItem("GoXLR Utility: проверка…") {Enabled=false};
@@ -125,6 +171,8 @@ internal sealed class Tray : ApplicationContext {
     string lastOverlayError;
     readonly System.Windows.Forms.Timer wheelTimer = new System.Windows.Forms.Timer {Interval=1500};
     readonly System.Windows.Forms.Timer deviceChangeTimer = new System.Windows.Forms.Timer {Interval=400};
+    readonly KvmUsbTracker usbTracker = new KvmUsbTracker(KvmUsbNative.EnumerateTrackedUsbDevices);
+    KeyboardSettings keyboardSettings;
     readonly GoXlrUtilityWatchdog utilityWatchdog = new GoXlrUtilityWatchdog(new GoXlrUtilityHost(Program.Log),Program.Log);
     readonly System.Windows.Forms.Timer utilityTimer = new System.Windows.Forms.Timer {Interval=5000};
     public Tray() {
@@ -133,6 +181,7 @@ internal sealed class Tray : ApplicationContext {
         menu.Items.Add("MacBook — PageDown", null, delegate { Switch(16,"tray-menu"); });
         menu.Items.Add("Windows — DisplayPort", null, delegate { Switch(15,"tray-menu"); });
         menu.Items.Add("Восстановить колёса и боковые кнопки MX Master 3S", null, delegate { RepairWheel(); });
+        menu.Items.Add(chatterEnabled);
         audioMenu.DropDownItems.Add(audioStatus);
         audioMenu.DropDownItems.Add(audioEnabled);
         audioMenu.DropDownItems.Add(audioDevices);
@@ -146,6 +195,19 @@ internal sealed class Tray : ApplicationContext {
         menu.Items.Add("Выход", null, delegate { ExitThread(); });
         icon = new NotifyIcon { Icon=SystemIcons.Application, Text="MSI: PageDown → MacBook", ContextMenuStrip=menu, Visible=true };
         icon.DoubleClick += delegate { Switch(16,"tray-double-click"); };
+        try {keyboardSettings=KeyboardSettings.Load();}
+        catch(Exception error) {keyboardSettings=new KeyboardSettings(); Program.Log("Keyboard settings: "+error.Message);}
+        chatterEnabled.Click += delegate {
+            keyboardSettings.ChatterFilterEnabled=!keyboardSettings.ChatterFilterEnabled;
+            try {
+                keyboardSettings.Save();
+                if(hotkey!=null) hotkey.SetChatterWindowMs(keyboardSettings.ActiveWindowMs);
+                UpdateChatterMenu();
+                Program.Log("Keyboard chatter filter: enabled="+keyboardSettings.ChatterFilterEnabled+" windowMs="+keyboardSettings.ActiveWindowMs);
+            } catch(Exception error) {
+                MessageBox.Show(error.Message,"Настройки клавиатуры",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            }
+        };
         GoXlrSettings audioSettings;
         try {audioSettings=GoXlrSettings.Load();}
         catch(Exception error) {audioSettings=new GoXlrSettings(); Program.Log("GoXLR settings: "+error.Message);}
@@ -160,8 +222,8 @@ internal sealed class Tray : ApplicationContext {
             var value=audio.Settings; value.Enabled=!value.Enabled; SaveAudio(value);
         };
         audioPort.Click += delegate {ChooseAudioPort();};
-        menu.Opening += delegate {UpdateAudioMenu();};
-        UpdateAudioMenu(); audio.Refresh();
+        menu.Opening += delegate {UpdateChatterMenu(); UpdateAudioMenu();};
+        UpdateChatterMenu(); UpdateAudioMenu(); audio.Refresh();
         SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.SessionSwitch += SessionChanged;
         wheelTimer.Tick += delegate {
@@ -171,12 +233,22 @@ internal sealed class Tray : ApplicationContext {
         };
         deviceChangeTimer.Tick += delegate {
             deviceChangeTimer.Stop();
+            if(!usbTracker.ConsumeChanged()) return;
+            volumeOverlay.Dismiss();
             if(hotkey!=null) hotkey.Refresh(PageDownRefresh.UsbChanged);
             ScheduleWheelRepair();
             audio.HardwareChanged();
             utilityWatchdog.DeviceChanged();
         };
-        hotkey = new HotkeyWindow(delegate(string source) {Switch(16,source);}, delegate {volumeOverlay.Dismiss(); deviceChangeTimer.Stop(); deviceChangeTimer.Start();});
+        hotkey = new HotkeyWindow(
+            delegate(string source) {Switch(16,source);},
+            delegate(int wParam, string devicePath) {
+                if(usbTracker.NoteWindowMessage(wParam, devicePath)) {
+                    deviceChangeTimer.Stop();
+                    deviceChangeTimer.Start();
+                }
+            },
+            keyboardSettings.ActiveWindowMs);
         ScheduleWheelRepair();
         // Windows booted while GoXLR was on the Mac: Utility may miss its later arrival.
         utilityTimer.Tick += delegate {CheckUtility();};
@@ -262,6 +334,12 @@ internal sealed class Tray : ApplicationContext {
         else if(audioUpdateRevision!=audio.Revision) audioMenu.Text="Крутилка: проверка GoXLR…";
         else if(audioUpdateError || !found) audioMenu.Text="Крутилка: GoXLR недоступен";
         else audioMenu.Text="Крутилка: Headphones GoXLR";
+    }
+    void UpdateChatterMenu() {
+        int window = keyboardSettings.ChatterWindowMs <= 0 ? KeyChatterFilter.DefaultWindowMs : keyboardSettings.ChatterWindowMs;
+        long count = hotkey != null ? hotkey.SuppressedChatterCount : 0;
+        chatterEnabled.Checked = keyboardSettings.ChatterFilterEnabled;
+        chatterEnabled.Text = "Защита от двойных нажатий NuPhy (" + window + " мс)" + (count > 0 ? " · подавлено: " + count : "");
     }
     void SaveAudio(GoXlrSettings value) {
         try {
