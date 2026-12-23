@@ -20,9 +20,6 @@ jobs:
       - name: Test PageDown key and dedicated listener recovery
         shell: powershell
         run: .\Windows\Test-PageDownKey.ps1 -NativeHook
-      - name: Test mechanical switch chatter filter
-        shell: powershell
-        run: .\Windows\Test-KeyChatter.ps1
       - name: Test KVM USB topology change filter
         shell: powershell
         run: .\Windows\Test-KvmUsbWatch.ps1

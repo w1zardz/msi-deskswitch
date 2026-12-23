@@ -110,67 +110,6 @@ struct LanguageChordState {
     }
 }
 
-// Suppresses mechanical switch contact bounce (key chatter) where the same physical key
-// emits a non-autorepeat keyDown within windowNanoseconds after keyUp.
-struct KeyChatterState {
-    static let defaultWindowNanoseconds: UInt64 = 50_000_000 // 50 ms
-    struct Slot {
-        var down = false
-        var suppressed = false
-        var lastReleaseTimestamp: UInt64?
-    }
-    var windowNanoseconds: UInt64
-    private var slots: [Int: Slot] = [:]
-
-    init(windowNanoseconds: UInt64 = KeyChatterState.defaultWindowNanoseconds) {
-        self.windowNanoseconds = windowNanoseconds
-    }
-
-    mutating func reset() { slots.removeAll() }
-
-    static func isExcluded(key: Int, switchKeyCode: Int) -> Bool {
-        if key < 0 || key == switchKeyCode || key == 121 || key == 116 { return true }
-        // macOS modifier and lock keycodes (Command, Shift, CapsLock, Option, Control, Fn).
-        if (54...63).contains(key) { return true }
-        // Media volume keys handled separately.
-        if key == 72 || key == 73 || key == 74 { return true }
-        return false
-    }
-
-    mutating func shouldSuppress(key: Int, down: Bool, repeated: Bool,
-                                 timestamp: UInt64, enabled: Bool, switchKeyCode: Int) -> Bool {
-        guard enabled, windowNanoseconds > 0, !Self.isExcluded(key: key, switchKeyCode: switchKeyCode) else {
-            return false
-        }
-        var slot = slots[key] ?? Slot()
-        if down {
-            if slot.suppressed { return true }
-            if slot.down || repeated {
-                slot.down = true
-                slots[key] = slot
-                return false
-            }
-            if let last = slot.lastReleaseTimestamp, timestamp >= last, timestamp - last < windowNanoseconds {
-                slot.suppressed = true
-                slots[key] = slot
-                return true
-            }
-            slot.down = true
-            slots[key] = slot
-            return false
-        }
-        if slot.suppressed {
-            slot.suppressed = false
-            slots[key] = slot
-            return true
-        }
-        slot.down = false
-        slot.lastReleaseTimestamp = timestamp
-        slots[key] = slot
-        return false
-    }
-}
-
 enum KeyboardInputSources {
     private static func string(_ source: TISInputSource, _ property: CFString) -> String? {
         guard let value = TISGetInputSourceProperty(source, property) else { return nil }

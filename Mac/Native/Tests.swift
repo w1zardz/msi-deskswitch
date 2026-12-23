@@ -315,40 +315,6 @@ struct CoreTests {
         try expect(flags([]) && !flags([]), "Repeated Shift while Alt is held produces only one layout switch")
     }
 
-    static func keyChatter() throws {
-        var chatter = KeyChatterState(windowNanoseconds: 28_000_000)
-        func tap(_ key: Int = 1, down: Bool, repeated: Bool = false, ms: UInt64,
-                 enabled: Bool = true, switchKey: Int = 121) -> Bool {
-            chatter.shouldSuppress(key: key, down: down, repeated: repeated,
-                                   timestamp: ms * 1_000_000, enabled: enabled, switchKeyCode: switchKey)
-        }
-        try expect(!tap(down: true, ms: 100), "Initial press passes")
-        try expect(!tap(down: false, ms: 150), "Initial release passes")
-        try expect(tap(down: true, ms: 159), "9ms mechanical bounce down is suppressed")
-        try expect(tap(down: false, ms: 165), "Matching phantom bounce release is suppressed")
-        try expect(!tap(down: true, ms: 205), "Intentional human double-tap 55ms after real release passes")
-        try expect(!tap(down: false, ms: 250), "Second press release passes")
-        try expect(tap(down: true, ms: 277) && tap(down: false, ms: 280), "27ms bounce is suppressed")
-        try expect(!tap(down: true, ms: 278) && !tap(down: false, ms: 310), "28ms boundary press passes")
-
-        // Autorepeat while held must never be suppressed.
-        try expect(!tap(8, down: true, ms: 400), "Held key initial press passes")
-        try expect(!tap(8, down: true, repeated: true, ms: 405), "Autorepeat while held passes")
-        try expect(!tap(8, down: false, ms: 450), "Held key release passes")
-
-        // Different keys pressed 1ms apart never block each other.
-        try expect(!tap(0, down: true, ms: 500) && !tap(0, down: false, ms: 510), "Key A passes")
-        try expect(!tap(2, down: true, ms: 511) && !tap(2, down: false, ms: 530), "Different key D 1ms later passes")
-
-        // Modifiers, media keys, switch keys, and disabled mode are never suppressed.
-        for excluded in [55, 56, 58, 59, 72, 73, 74, 116, 121] {
-            try expect(!tap(excluded, down: true, ms: 600) && !tap(excluded, down: false, ms: 602)
-                       && !tap(excluded, down: true, ms: 604), "Excluded key \(excluded) must never be filtered")
-        }
-        try expect(!tap(down: true, ms: 700, enabled: false) && !tap(down: false, ms: 702, enabled: false)
-                   && !tap(down: true, ms: 704, enabled: false), "Disabled filter passes rapid taps")
-    }
-
     static func main() async {
         do {
             try displaySelection()
@@ -356,7 +322,6 @@ struct CoreTests {
             try selectedSwitchKey()
             try windowsKeyboard()
             try languageChord()
-            try keyChatter()
             try await headphones()
             try await testAudioOutput()
             try await commandRunner()

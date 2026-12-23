@@ -36,9 +36,6 @@ import OSLog
     @Published var languageSwitchEnabled: Bool {
         didSet { UserDefaults.standard.set(languageSwitchEnabled, forKey: "languageSwitchEnabled"); updateHotKeys() }
     }
-    @Published var chatterFilterEnabled: Bool {
-        didSet { UserDefaults.standard.set(chatterFilterEnabled, forKey: "chatterFilterEnabled"); updateHotKeys() }
-    }
     @Published var lastLanguage = ""
     @Published var lastSwitchKey = ""
     @Published var paused = false { didSet { if paused { pendingSwitch = nil; headphones.invalidate() }; updateHotKeys() } }
@@ -74,7 +71,6 @@ import OSLog
         switchKeyCode = storedKey == 116 ? 116 : 121
         windowsShortcutsEnabled = UserDefaults.standard.object(forKey: "windowsShortcutsEnabled") as? Bool ?? true
         languageSwitchEnabled = UserDefaults.standard.object(forKey: "languageSwitchEnabled") as? Bool ?? true
-        chatterFilterEnabled = UserDefaults.standard.object(forKey: "chatterFilterEnabled") as? Bool ?? true
         runner = CommandRunner(executable: Bundle.main.resourceURL!.appendingPathComponent("m1ddc"))
         keys.onSwitch = { [weak self] in self?.switchTo(.windows) }
         keys.onError = { [weak self] in self?.report(DeskError.message($0)) }
@@ -132,7 +128,6 @@ import OSLog
         keys.switchKeyCode = switchKeyCode
         keys.windowsShortcutsEnabled = windowsShortcutsEnabled && !paused
         keys.languageSwitchEnabled = languageSwitchEnabled && !paused
-        keys.chatterFilterEnabled = chatterFilterEnabled && !paused
         keys.headphonesEnabled = headphones.captureEnabled && !paused
     }
 

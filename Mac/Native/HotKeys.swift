@@ -7,7 +7,6 @@ final class HotKeys {
     var switchKeyCode = 121
     var windowsShortcutsEnabled = false
     var languageSwitchEnabled = false
-    var chatterFilterEnabled = true
     var headphonesEnabled = false { didSet { if oldValue != headphonesEnabled { invalidateVolumeCallbacks() } } }
     var onHeadphonesAction: ((HeadphonesAction) -> Void)?
     var onSwitch: (() -> Void)?
@@ -17,7 +16,6 @@ final class HotKeys {
     private var state = MonitorShortcutState()
     private var keyboard = WindowsKeyboardState()
     private var language = LanguageChordState()
-    private var chatter = KeyChatterState()
     private var volume = VolumeKeyState()
     private var volumeEpoch = 0
     private var tap: CFMachPort?
@@ -92,11 +90,6 @@ final class HotKeys {
                     switchKeyCode: owner.switchKeyCode)
                 if result.trigger { DispatchQueue.main.async { owner.onSwitch?() } }
                 if result.consume { return nil }
-                if owner.chatter.shouldSuppress(
-                    key: key, down: down, repeated: repeated, timestamp: event.timestamp,
-                    enabled: owner.chatterFilterEnabled, switchKeyCode: owner.switchKeyCode) {
-                    return nil
-                }
                 let terminal = WindowsKeyboardState.isTerminal(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
                 guard let translation = owner.keyboard.handle(key: key, down: down, repeated: repeated,
                     modifiers: modifiers, enabled: owner.windowsShortcutsEnabled, terminal: terminal) else {
@@ -140,6 +133,6 @@ final class HotKeys {
             self.onHeadphonesAction?(action)
         }
     }
-    func reset() { state.reset(); keyboard.reset(); language.reset(); chatter.reset(); volume.reset(); invalidateVolumeCallbacks() }
+    func reset() { state.reset(); keyboard.reset(); language.reset(); volume.reset(); invalidateVolumeCallbacks() }
     deinit { stop() }
 }
