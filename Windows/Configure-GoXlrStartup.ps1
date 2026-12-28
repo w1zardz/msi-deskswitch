@@ -31,7 +31,23 @@ function Get-GoXlrStartupArguments([string]$UtilityConfigPath) {
             }
         }
     }
-    return '--config "' + $taskConfig + '"'
+    $taskArgs = '--config "' + $taskConfig + '"'
+    # DeskSwitch stores its HTTP port alongside the GoXLR-Utility directory.
+    $taskDir = [IO.Directory]::GetParent($taskConfig)
+    if ($taskDir.Name -ieq 'GoXLR-Utility' -and $taskDir.Parent) {
+        $deskConfig = Join-Path $taskDir.Parent.FullName 'goxlr.json'
+        if (Test-Path -LiteralPath $deskConfig -PathType Leaf) {
+            $deskSettings = Get-Content -LiteralPath $deskConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($deskSettings -isnot [Management.Automation.PSCustomObject]) { throw 'Проверь формат goxlr.json. Автозапуск не изменён.' }
+            if (-not $deskSettings.PSObject.Properties['Port']) { return $taskArgs }
+            $port = $deskSettings.Port
+            if (($port -isnot [int] -and $port -isnot [long]) -or $port -lt 1 -or $port -gt 65535) {
+                throw 'В goxlr.json нужен целый номер порта от 1 до 65535. Автозапуск не изменён.'
+            }
+            if ($port -ne 14564) { $taskArgs += " --http-port $port" }
+        }
+    }
+    return $taskArgs
 }
 
 function Set-GoXlrStartupShortcut([string]$UtilityExe, [string]$UtilityConfigPath, [string]$ShortcutPath) {

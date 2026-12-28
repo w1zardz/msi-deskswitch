@@ -30,6 +30,28 @@ try {
     Set-GoXlrStartupShortcut $taskExe $taskConfig $taskLink | Out-Null
     Assert ((Get-FileHash -LiteralPath $taskLink).Hash -ceq $taskHash) 'Repeated setup changed a correct shortcut.'
     Assert ([IO.File]::ReadAllText($taskConfig) -ceq $taskJson) 'Startup setup changed profile settings.'
+    $utilityDir = Join-Path $taskData 'GoXLR-Utility'
+    [void][IO.Directory]::CreateDirectory($utilityDir)
+    $sharedConfig = Join-Path $utilityDir 'settings.json'
+    $deskConfig = Join-Path $taskData 'goxlr.json'
+    $sharedLink = Join-Path $taskFixture 'Startup\Shared.lnk'
+    [IO.File]::WriteAllText($sharedConfig, $taskJson, $taskEncoding)
+    $baseArgs = '--config "' + $sharedConfig + '"'
+    Assert ((Get-GoXlrStartupArguments $sharedConfig) -ceq $baseArgs) 'Missing DeskSwitch settings should use the default port.'
+    [IO.File]::WriteAllText($deskConfig, '{"Enabled":false}', $taskEncoding)
+    Assert ((Get-GoXlrStartupArguments $sharedConfig) -ceq $baseArgs) 'Legacy settings should use the default port.'
+    [IO.File]::WriteAllText($deskConfig, '{"Port":14564}', $taskEncoding)
+    Assert ((Get-GoXlrStartupArguments $sharedConfig) -ceq $baseArgs) 'Default port should not change startup arguments.'
+    [IO.File]::WriteAllText($deskConfig, '{"Port":15464,"Enabled":true}', $taskEncoding)
+    Set-GoXlrStartupShortcut $taskExe $sharedConfig $sharedLink | Out-Null
+    Assert (([DeskSwitch.GoXlrStartupShortcut]::Read($sharedLink))[1] -ceq ($baseArgs + ' --http-port 15464')) 'DeskSwitch port was lost.'
+    $sharedHash = (Get-FileHash -LiteralPath $sharedLink).Hash
+    Set-GoXlrStartupShortcut $taskExe $sharedConfig $sharedLink | Out-Null
+    foreach ($badPort in @('0','65536','1.5','"1234 --start-ui"','null')) {
+        [IO.File]::WriteAllText($deskConfig, ('{"Port":' + $badPort + '}'), $taskEncoding)
+        Expect-Failure { Set-GoXlrStartupShortcut $taskExe $sharedConfig $sharedLink }
+    }
+    Assert ((Get-FileHash -LiteralPath $sharedLink).Hash -ceq $sharedHash) 'Repeated setup or invalid port changed the shared shortcut.'
     [DeskSwitch.GoXlrStartupShortcut]::Write($taskLink, $taskExe, '')
     $taskOldHash = (Get-FileHash -LiteralPath $taskLink).Hash
     Set-GoXlrStartupShortcut $taskExe $taskConfig $taskLink | Out-Null
